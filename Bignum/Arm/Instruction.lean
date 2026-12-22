@@ -96,13 +96,13 @@ def ADCS {w : Nat}
     (s : State) : State → Prop :=
   let m := Rm.read s
   let n := Rn.read s
-  let c := if CF.read s then 1#w else 0#w
-  let d : BitVec w := m + n + c
+  let c : Nat := if CF.read s then 1 else 0
+  let d : BitVec w := m + n + BitVec.ofNat w c
   (Rd ≔ d ,,
    NF ≔ (d.toInt < 0) ,,
    ZF ≔ (d = 0) ,,
-   CF ≔ (m.toNat + n.toNat ≠ d.toNat) ,,
-   VF ≔ (m.toInt + n.toInt ≠ d.toInt)) s
+   CF ≔ (m.toNat + n.toNat + c ≠ d.toNat) ,,
+   VF ≔ (m.toInt + n.toInt + (c : Int) ≠ d.toInt)) s
 
 /--
 Adds `Rm` and `Rn` and writes the result to `Rd`.
@@ -158,13 +158,13 @@ def SBCS {w : Nat}
     (s : State) : State → Prop :=
   let m := Rm.read s
   let n := Rn.read s
-  let c := if CF.read s then 0#w else 1#w
-  let d : BitVec w := m - (n + c)
+  let b : Nat := if CF.read s then 0 else 1
+  let d : BitVec w := m - (n + BitVec.ofNat w b)
   (Rd ≔ d ,,
    NF ≔ (d.toInt < 0) ,,
    ZF ≔ (d = 0) ,,
-   CF ≔ (m.toNat - (n.toNat + c) = d.toNat) ,,
-   VF ≔ (m.toInt - (n.toInt + c) ≠ d.toInt)) s
+   CF ≔ (m.toNat ≥ n.toNat + b) ,,
+   VF ≔ (m.toInt - (n.toInt + (b : Int)) ≠ d.toInt)) s
 
 /--
 Subtracts `Rm` from `Rn` and writes the result to `Rd`.

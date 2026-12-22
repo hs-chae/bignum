@@ -724,3 +724,110 @@ example : ((Q0 :> LANE_B 1).read (Q0.write 0xa001 S₀))
 example : S₀.read (bytes 0 2) = [0#8, 0#8] := by rfl
 example : (S₀.write (bytes 0 2) [1#8, 2#8]).read (bytes 0 2) =
     [1#8, 2#8] := by rfl
+
+/-! ## Carry and overflow in arithmetic relations -/
+
+section ArithmeticFlags
+
+open Bignum
+
+private def flagInput {w : Nat} (rm rn : Component State (BitVec w))
+    (m n : BitVec w) (c : Bool) : State :=
+  CF.write c (rn.write n (rm.write m State.allZeros))
+
+private def flagOutput {w : Nat} (rd : Component State (BitVec w))
+    (s : State) (d : BitVec w) (c v : Bool) : State :=
+  VF.write v (CF.write c (ZF.write (d == 0) (NF.write (d.toInt < 0) (rd.write d s))))
+
+-- A populated witness checks existence and the result. The universal clause
+-- also excludes every incorrect carry/overflow combination for this input.
+private def flagCase {w : Nat} (op : State → State → Prop)
+    (rd : Component State (BitVec w)) (s : State) (d : BitVec w) (c v : Bool) : Prop :=
+  (∃ t, op s t ∧ rd.read t = d ∧ CF.read t = c ∧ VF.read t = v) ∧
+    (∀ t, op s t → CF.read t = c ∧ VF.read t = v)
+
+example : flagCase (ADCS W0 W1 W2) W0 (flagInput W1 W2 0 0 true) 1 false false := by
+  constructor
+  · exact ⟨flagOutput W0 _ 1 false false, ⟨_, rfl, _, rfl, _, rfl, _, rfl, rfl⟩, rfl, rfl, rfl⟩
+  · rintro _ ⟨a, rfl, b, rfl, c, rfl, d, rfl, rfl⟩
+    exact ⟨rfl, rfl⟩
+
+example : flagCase (ADCS W0 W1 W2) W0 (flagInput W1 W2 4294967295 0 true) 0 true false := by
+  constructor
+  · exact ⟨flagOutput W0 _ 0 true false, ⟨_, rfl, _, rfl, _, rfl, _, rfl, rfl⟩, rfl, rfl, rfl⟩
+  · rintro _ ⟨a, rfl, b, rfl, c, rfl, d, rfl, rfl⟩
+    exact ⟨rfl, rfl⟩
+
+example : flagCase (ADCS W0 W1 W2) W0 (flagInput W1 W2 2147483647 0 true) 2147483648 false true := by
+  constructor
+  · exact ⟨flagOutput W0 _ 2147483648 false true, ⟨_, rfl, _, rfl, _, rfl, _, rfl, rfl⟩, rfl, rfl, rfl⟩
+  · rintro _ ⟨a, rfl, b, rfl, c, rfl, d, rfl, rfl⟩
+    exact ⟨rfl, rfl⟩
+
+example : flagCase (SBCS W0 W1 W2) W0 (flagInput W1 W2 0 0 false) 4294967295 false false := by
+  constructor
+  · exact ⟨flagOutput W0 _ 4294967295 false false, ⟨_, rfl, _, rfl, _, rfl, _, rfl, rfl⟩, rfl, rfl, rfl⟩
+  · rintro _ ⟨a, rfl, b, rfl, c, rfl, d, rfl, rfl⟩
+    exact ⟨rfl, rfl⟩
+
+example : flagCase (SBCS W0 W1 W2) W0 (flagInput W1 W2 0 0 true) 0 true false := by
+  constructor
+  · exact ⟨flagOutput W0 _ 0 true false, ⟨_, rfl, _, rfl, _, rfl, _, rfl, rfl⟩, rfl, rfl, rfl⟩
+  · rintro _ ⟨a, rfl, b, rfl, c, rfl, d, rfl, rfl⟩
+    exact ⟨rfl, rfl⟩
+
+example : flagCase (SBCS W0 W1 W2) W0 (flagInput W1 W2 2147483648 1 true) 2147483647 true true := by
+  constructor
+  · exact ⟨flagOutput W0 _ 2147483647 true true, ⟨_, rfl, _, rfl, _, rfl, _, rfl, rfl⟩, rfl, rfl, rfl⟩
+  · rintro _ ⟨a, rfl, b, rfl, c, rfl, d, rfl, rfl⟩
+    exact ⟨rfl, rfl⟩
+
+example : flagCase (SBCS W0 W1 W2) W0 (flagInput W1 W2 0 4294967295 false) 0 false false := by
+  constructor
+  · exact ⟨flagOutput W0 _ 0 false false, ⟨_, rfl, _, rfl, _, rfl, _, rfl, rfl⟩, rfl, rfl, rfl⟩
+  · rintro _ ⟨a, rfl, b, rfl, c, rfl, d, rfl, rfl⟩
+    exact ⟨rfl, rfl⟩
+
+example : flagCase (ADCS X0 X1 X2) X0 (flagInput X1 X2 0 0 true) 1 false false := by
+  constructor
+  · exact ⟨flagOutput X0 _ 1 false false, ⟨_, rfl, _, rfl, _, rfl, _, rfl, rfl⟩, rfl, rfl, rfl⟩
+  · rintro _ ⟨a, rfl, b, rfl, c, rfl, d, rfl, rfl⟩
+    exact ⟨rfl, rfl⟩
+
+example : flagCase (ADCS X0 X1 X2) X0 (flagInput X1 X2 18446744073709551615 0 true) 0 true false := by
+  constructor
+  · exact ⟨flagOutput X0 _ 0 true false, ⟨_, rfl, _, rfl, _, rfl, _, rfl, rfl⟩, rfl, rfl, rfl⟩
+  · rintro _ ⟨a, rfl, b, rfl, c, rfl, d, rfl, rfl⟩
+    exact ⟨rfl, rfl⟩
+
+example : flagCase (ADCS X0 X1 X2) X0 (flagInput X1 X2 9223372036854775807 0 true) 9223372036854775808 false true := by
+  constructor
+  · exact ⟨flagOutput X0 _ 9223372036854775808 false true, ⟨_, rfl, _, rfl, _, rfl, _, rfl, rfl⟩, rfl, rfl, rfl⟩
+  · rintro _ ⟨a, rfl, b, rfl, c, rfl, d, rfl, rfl⟩
+    exact ⟨rfl, rfl⟩
+
+example : flagCase (SBCS X0 X1 X2) X0 (flagInput X1 X2 0 0 false) 18446744073709551615 false false := by
+  constructor
+  · exact ⟨flagOutput X0 _ 18446744073709551615 false false, ⟨_, rfl, _, rfl, _, rfl, _, rfl, rfl⟩, rfl, rfl, rfl⟩
+  · rintro _ ⟨a, rfl, b, rfl, c, rfl, d, rfl, rfl⟩
+    exact ⟨rfl, rfl⟩
+
+example : flagCase (SBCS X0 X1 X2) X0 (flagInput X1 X2 0 0 true) 0 true false := by
+  constructor
+  · exact ⟨flagOutput X0 _ 0 true false, ⟨_, rfl, _, rfl, _, rfl, _, rfl, rfl⟩, rfl, rfl, rfl⟩
+  · rintro _ ⟨a, rfl, b, rfl, c, rfl, d, rfl, rfl⟩
+    exact ⟨rfl, rfl⟩
+
+example : flagCase (SBCS X0 X1 X2) X0 (flagInput X1 X2 9223372036854775808 1 true) 9223372036854775807 true true := by
+  constructor
+  · exact ⟨flagOutput X0 _ 9223372036854775807 true true, ⟨_, rfl, _, rfl, _, rfl, _, rfl, rfl⟩, rfl, rfl, rfl⟩
+  · rintro _ ⟨a, rfl, b, rfl, c, rfl, d, rfl, rfl⟩
+    exact ⟨rfl, rfl⟩
+
+example : flagCase (SBCS X0 X1 X2) X0 (flagInput X1 X2 0 18446744073709551615 false) 0 false false := by
+  constructor
+  · exact ⟨flagOutput X0 _ 0 false false, ⟨_, rfl, _, rfl, _, rfl, _, rfl, rfl⟩, rfl, rfl, rfl⟩
+  · rintro _ ⟨a, rfl, b, rfl, c, rfl, d, rfl, rfl⟩
+    exact ⟨rfl, rfl⟩
+
+end ArithmeticFlags
